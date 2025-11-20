@@ -1,0 +1,140 @@
+SELECT * FROM DEV_DB.PUBLIC.SALES_TAB1;
+
+SELECT SUM(TOTAL_AMOUNT) OVER() FROM DEV_DB.PUBLIC.SALES_TAB1;
+
+select sale_id,customer_id,sum(total_amount) over(partition by payment_mode)
+from DEV_DB.PUBLIC.SALES_TAB1;
+
+select sale_id,customer_id,payment_mode,sum(total_amount)  from DEV_DB.PUBLIC.SALES_TAB1 group by sale_id,customer_id,payment_mode;
+
+
+//WINDOW FUNCTIONS
+SELECT * FROM SALES.SALES_DETAILS.FACT_SALES_NORAMALIZED;
+
+SELECT SALES_SK,SALES_DATE,SUM(TOTAL_AMOUNT) OVER(ORDER BY SALES_SK ) AS TOTAL_SUM,
+AVG(TOTAL_AMOUNT) OVER(ORDER BY SALES_SK) AS TOTAL_AVG
+FROM SALES.SALES_DETAILS.FACT_SALES_NORAMALIZED;
+
+SELECT * FROM SALES.SALES_DETAILS.SALES_CUSTOMER
+
+SELECT FIRST_NAME,EMAIL,CUSTOMER_ID,ROW_NUMBER() OVER(ORDER BY CUSTOMER_ID) FROM SALES.SALES_DETAILS.SALES_CUSTOMER
+ORDER BY CUSTOMER_ID;
+
+SELECT  FIRST_NAME,customer_id FROM SALES.SALES_DETAILS.SALES_CUSTOMER ORDER BY FIRST_NAME;
+
+select total_amount,sales_id from 
+(select total_amount,sales_id,dense_rank() over(order by sales_id desc) as rs from FACT_SALES_NORAMALIZED
+) as ranks
+where rs=4;
+
+
+//4TH HIGHIST SALARY
+select total_amount,sales_id from 
+(select total_amount,sales_id,dense_rank() over(order by total_amount desc) as rs from FACT_SALES_NORAMALIZED 
+) as ranks 
+where rs=4;
+
+select total_amount from(
+select total_amount , rank() over(order by total_amount) as rn from FACT_SALES_NORAMALIZED
+) as rnk
+where rn=4;
+
+select total_amount,STORE_SK,sales_id ,AV,CON,SU from(
+select total_amount,STORE_SK,SALES_ID,dense_rank() over(order by total_amount) AS RN,
+SUM(TOTAL_AMOUNT) OVER(PARTITION BY STORE_SK) AS SU,
+avg(total_amount) over( order by total_amount) AS AV,
+count(total_amount) over(order by total_amount) AS CON from FACT_SALES_NORAMALIZED
+) as rn1
+where rn=3;
+
+//lag
+
+select  sales_sk,sales_id,total_amount,
+case
+when total_amount > lg then 'highst then privious'
+when total_amount < lg then 'lowest then privious'
+when total_amount = lg then 'equal to privious'
+end as comm 
+from(
+select sales_sk,sales_id,total_amount,lag(total_amount) over(order by sales_id) as lg
+from FACT_SALES_NORAMALIZED
+) ;
+
+
+
+//assignments
+select * from SALES.SALES_DETAILS.DIM_CAMPAIGNS
+//1️⃣ Find the rank of all campaigns based on highest budget.
+select campaign_name,dense_rank() over(order by campaign_budget desc) from SALES.SALES_DETAILS.DIM_CAMPAIGNS;
+
+//Show each campaign and the average budget of all campaigns
+select campaign_name,campaign_budget,avg(campaign_budget) over()  from SALES.SALES_DETAILS.DIM_CAMPAIGNS;
+
+//Find the total budget of all campaigns using SUM() OVER() but without removing any row
+select campaign_name,campaign_budget,sum(campaign_budget) over() as total_bug from SALES.SALES_DETAILS.DIM_CAMPAIGNS
+
+//For each campaign, show the previous campaign’s budget using LAG().
+select campaign_name,campaign_sk,lag(campaign_budget) over(order by campaign_sk) as previous
+from SALES.SALES_DETAILS.DIM_CAMPAIGNS;
+
+//For each campaign, show the next campaign’s budget using Lead().
+select campaign_name,campaign_sk,lead(campaign_budget) over( order by campaign_sk ) as next_bud from SALES.SALES_DETAILS.DIM_CAMPAIGNS;
+
+//Find running total of campaign budgets ordered by start date.
+select start_date_sk,sum(campaign_budget) over(order by start_date_sk) as runu_bug from 
+SALES.SALES_DETAILS.DIM_CAMPAIGNS;
+
+//Calculate how long each campaign ran using a window function.
+select end_date_sk-start_date_sk from SALES.SALES_DETAILS.DIM_CAMPAIGNS;
+//with window function
+select end_date_sk-start_date_sk as duration,avg(duration) over() as avg_dug from SALES.SALES_DETAILS.DIM_CAMPAIGNS;
+
+//Show the campaign budget difference from the previous campaign (current - previous).
+select campaign_budget ,campaign_budget-lag(campaign_budget) over(order by campaign_budget) as diff from SALES.SALES_DETAILS.DIM_CAMPAIGNS;
+
+//Assign row numbers to campaigns based on start_date (earliest = 1).
+select campaign_name,start_date_sk,row_number() over(order by start_date_sk) from  SALES.SALES_DETAILS.DIM_CAMPAIGNS; 
+
+//Divide all campaigns into 4 equal groups based on budget using NTILE(4).
+select campaign_name ,campaign_budget ,ntile(4) over(order by campaign_budget) from SALES.SALES_DETAILS.DIM_CAMPAIGNS; 
+
+//For each campaign, find percentage of campaign budget vs total budget.
+select campaign_name,campaign_budget,campaign_budget*100/sum(campaign_budget) over() from SALES.SALES_DETAILS.DIM_CAMPAIGNS; 
+
+//Find top 5 highest-budget campaigns using a ranking window function.
+select campaign_budget,rank() over(order by campaign_budget desc )  as ranks from SALES.SALES_DETAILS.DIM_CAMPAIGNS limit 5 ;
+
+//Partition campaigns based on season using start_date_sk and calculate avg budget per season.
+select campaign_name,campaign_budget,season,avg(campaign_budget) over(partition by season)
+from(
+select campaign_name,campaign_budget,start_date_sk,
+case
+when start_date_sk between 335 and 365 or start_date_sk between 1 and 59 then 'winter'
+when start_date_sk between 60 and 151 then 'spring'
+when start_date_sk between 152 and 243 then 'summer'
+when start_date_sk between 244 and 334 then 'fall'
+end as season
+from SALES.SALES_DETAILS.DIM_CAMPAIGNS
+);
+
+
+//For each quarter, rank campaigns based on budget.
+//Show campaigns where the budget is above the average budget of all campaigns.
+select campaign_budget,campaign_name,avg(campaign_budget) over() as av from SALES.SALES_DETAILS.DIM_CAMPAIGNS 
+qualify campaign_budget>avg(campaign_budget) over();
+//QUALIFY is designed to filter the results of window functions directly in a query.
+
+//Find campaigns that have a longer duration than the average campaign duration.
+select campaign_name, end_date_sk,
+start_date_sk,
+end_date_sk-start_date_sk as duration,
+avg(end_date_sk-start_date_sk) over() as av
+from SALES.SALES_DETAILS.DIM_CAMPAIGNS
+qualify  duration>avg(end_date_sk-start_date_sk) over()
+order by duration;
+
+//For each campaign, calculate running average of last 3 budgets.
+
+//Show budget increase or decrease trend using:
+//Find the earliest and latest campaign using FIRST_VALUE() and LAST_VALUE().
+// Show cumulative count of campaigns in order of start date.
